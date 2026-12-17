@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -8,23 +8,53 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import BannerPromo from '@/components/BannerPromo';
 import KartuProduk from '@/components/KartuProduk';
+import { LayarError, LayarMemuat } from '@/components/LayarStatus';
 import { WARNA } from '@/constants/warna';
-import { DAFTAR_PRODUK } from '@/data/produk';
-import { Ionicons } from '@expo/vector-icons';
-
-// Daftar kategori unik dari data, ditambah pilihan "semua"
-const daftarKategori = [
-  'semua',
-  ...new Set(DAFTAR_PRODUK.map((produk) => produk.category)),
-];
+import { ambilDaftarProduk } from '@/lib/api';
 
 export default function Beranda() {
+  const router = useRouter();
+  const [daftarProduk, setDaftarProduk] = useState([]);
+  const [memuat, setMemuat] = useState(true);
+  const [pesanError, setPesanError] = useState('');
   const [favorit, setFavorit] = useState([]);
   const [kataKunci, setKataKunci] = useState('');
   const [kategoriAktif, setKategoriAktif] = useState('semua');
   const [urutTermurah, setUrutTermurah] = useState(false);
+  const [menyegarkan, setMenyegarkan] = useState(false);
+
+  async function muatProduk() {
+    setMemuat(true);
+    setPesanError('');
+    try {
+      const data = await ambilDaftarProduk();
+      setDaftarProduk(data);
+    } catch (error) {
+      setPesanError(error.message);
+    } finally {
+      setMemuat(false);
+    }
+  }
+
+  async function segarkan() {
+    setMenyegarkan(true);
+    try {
+      const data = await ambilDaftarProduk();
+      setDaftarProduk(data);
+    } catch (error) {
+      setPesanError(error.message);
+    } finally {
+      setMenyegarkan(false);
+    }
+  }
+
+  useEffect(() => {
+    muatProduk();
+  }, []);
 
   function ubahFavorit(id) {
     if (favorit.includes(id)) {
@@ -34,7 +64,21 @@ export default function Beranda() {
     }
   }
 
-  let produkTampil = DAFTAR_PRODUK.filter(
+  if (memuat) {
+    return <LayarMemuat />;
+  }
+
+  if (pesanError) {
+    return <LayarError pesan={pesanError} onCobaLagi={muatProduk} />;
+  }
+
+  // Daftar kategori unik dari data, ditambah pilihan "semua"
+  const daftarKategori = [
+    'semua',
+    ...new Set(daftarProduk.map((produk) => produk.category)),
+  ];
+
+  let produkTampil = daftarProduk.filter(
     (produk) =>
       produk.title.toLowerCase().includes(kataKunci.toLowerCase()) &&
       (kategoriAktif === 'semua' || produk.category === kategoriAktif)
@@ -111,10 +155,13 @@ export default function Beranda() {
         numColumns={2}
         columnWrapperStyle={styles.barisKolom}
         contentContainerStyle={styles.isiDaftar}
+        refreshing={menyegarkan}
+        onRefresh={segarkan}
         renderItem={({ item }) => (
           <KartuProduk
             produk={item}
             favorit={favorit.includes(item.id)}
+            onTekan={() => router.push(`/produk/${item.id}`)}
             onTekanFavorit={() => ubahFavorit(item.id)}
           />
         )}
